@@ -1,11 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, Fragment } from 'react';
 import { Link } from 'react-router';
 import '../css/LandingPage.css';
 
 const NAV_LINKS = ['Programs', 'About', 'Academy', 'Join'];
 
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 const PILLARS = [
     {
+        id: 'creator',
         number: '01',
         label: 'Creator Program',
         sublabel: 'Social Crowdsteering',
@@ -14,6 +17,7 @@ const PILLARS = [
         tags: ['Revenue Share', 'Content', 'Audience Growth'],
     },
     {
+        id: 'career',
         number: '02',
         label: 'Career',
         sublabel: 'The Dev-First Exchange',
@@ -22,6 +26,7 @@ const PILLARS = [
         tags: ['No Middlemen', 'Vetted Roles', 'Direct Access'],
     },
     {
+        id: 'collab',
         number: '03',
         label: 'Collab',
         sublabel: 'The Forge',
@@ -30,6 +35,7 @@ const PILLARS = [
         tags: ['Co-founders', 'Expert Matching', 'AI Projects'],
     },
     {
+        id: 'academy',
         number: '04',
         label: 'Academy',
         sublabel: 'Production-Grade Learning',
@@ -40,7 +46,7 @@ const PILLARS = [
 ];
 
 const COMMUNITY_FEATURES = [
-    { icon: '⚡', title: 'Open to All Developers', body: 'No gatekeeping, no barriers — just a community of engineers who want to grow and ship.' },
+    { icon: '⚡︎', title: 'Open to All Developers', body: 'No gatekeeping, no barriers — just a community of engineers who want to grow and ship.' },
     { icon: '◈', title: 'Zero Intermediaries', body: 'Direct connections between talent, collaborators, and opportunities.' },
     { icon: '▲', title: 'Revenue-Aligned', body: 'We share what we earn. Creators and contributors get a cut of the upside.' },
     { icon: '◉', title: 'Always Production-Grade', body: 'Content, roles, and collabs are held to the same bar: does it work in prod?' },
@@ -63,58 +69,94 @@ const CODE_SNIPPETS = [
 
 const ACCENT_WORDS = ['Learn', 'Monetize', 'Get Hired', 'Grow'];
 
+function useTypewriter(target, speed) {
+    const [text, setText] = useState('');
+
+    useEffect(() => {
+        if (REDUCED_MOTION || text === target) return;
+        const erasing = !target.startsWith(text);
+        const timer = setTimeout(
+            () => setText(erasing ? text.slice(0, -1) : target.slice(0, text.length + 1)),
+            erasing ? speed / 2 : speed * (0.5 + Math.random())
+        );
+        return () => clearTimeout(timer);
+    }, [text, target, speed]);
+
+    return REDUCED_MOTION ? target : text;
+}
+
+function useTypedCycle(items, speed, hold) {
+    const [index, setIndex] = useState(0);
+    const text = useTypewriter(items[index], speed);
+    const done = text === items[index];
+
+    useEffect(() => {
+        if (!done) return;
+        const timer = setTimeout(() => setIndex(i => (i + 1) % items.length), hold);
+        return () => clearTimeout(timer);
+    }, [done, index, items.length, hold]);
+
+    return [text, done];
+}
+
+function Typewriter({ as: Tag = 'span', className, text, em, speed = 32, delay = 0 }) {
+    const ref = useRef(null);
+    const [active, setActive] = useState(false);
+    const lines = em ? [...text.split('\n'), em] : text.split('\n');
+    const full = lines.join('\n');
+    const typed = useTypewriter(active ? full : '', speed);
+
+    useEffect(() => {
+        let timer;
+        const observer = new IntersectionObserver(([entry]) => {
+            if (!entry.isIntersecting) return;
+            observer.disconnect();
+            timer = setTimeout(() => setActive(true), delay);
+        }, { rootMargin: '0px 0px -10% 0px' });
+        observer.observe(ref.current);
+        return () => {
+            observer.disconnect();
+            clearTimeout(timer);
+        };
+    }, [delay]);
+
+    return (
+        <Tag className={className} ref={ref}>
+            <span className="lp-sr-only">{lines.join(' ')}</span>
+            <span aria-hidden="true">
+                {lines.map((line, i) => {
+                    const start = i === 0 ? 0 : lines.slice(0, i).join('\n').length + 1;
+                    const shown = Math.min(Math.max(typed.length - start, 0), line.length);
+                    const caret = active && typed !== full && typed.length >= start && typed.length <= start + line.length;
+                    const content = (
+                        <>
+                            {line.slice(0, shown)}
+                            {caret && <span className="lp-caret" />}
+                            <span className="lp-ghost">{line.slice(shown)}</span>
+                        </>
+                    );
+                    return (
+                        <Fragment key={i}>
+                            {i > 0 && <br />}
+                            {em && i === lines.length - 1 ? <em>{content}</em> : content}
+                        </Fragment>
+                    );
+                })}
+            </span>
+        </Tag>
+    );
+}
+
 export default function LandingPage() {
     const [scrolled, setScrolled] = useState(false);
     const [heroVisible, setHeroVisible] = useState(false);
-    const [codeIndex, setCodeIndex] = useState(0);
-    const [accentIndex, setAccentIndex] = useState(3);
-    const [displayedWord, setDisplayedWord] = useState('Grow');
-    const displayedWordRef = useRef('Grow');
-    const isTyping = displayedWord !== ACCENT_WORDS[accentIndex];
-    const [activePillar, setActivePillar] = useState(null);
-    const observerRef = useRef(null);
+    const [accentWord, accentDone] = useTypedCycle(ACCENT_WORDS, 90, 2200);
+    const [command, commandDone] = useTypedCycle(CODE_SNIPPETS, 45, 2600);
 
     useEffect(() => {
         const timer = setTimeout(() => setHeroVisible(true), 80);
         return () => clearTimeout(timer);
     }, []);
-
-    useEffect(() => {
-        const cycle = setInterval(() => {
-            setAccentIndex(i => (i + 1) % ACCENT_WORDS.length);
-        }, 3000);
-        return () => clearInterval(cycle);
-    }, []);
-
-    useEffect(() => {
-        const target = ACCENT_WORDS[accentIndex];
-        let current = displayedWordRef.current;
-        let timeout;
-
-        const show = (word) => {
-            current = word;
-            displayedWordRef.current = word;
-            setDisplayedWord(word);
-        };
-
-        const erase = () => {
-            if (current.length === 0) {
-                type();
-                return;
-            }
-            show(current.slice(0, -1));
-            timeout = setTimeout(erase, 60);
-        };
-
-        const type = () => {
-            if (current.length === target.length) return;
-            show(target.slice(0, current.length + 1));
-            timeout = setTimeout(type, 80);
-        };
-
-        timeout = setTimeout(erase, 60);
-        return () => clearTimeout(timeout);
-    }, [accentIndex]);
 
     useEffect(() => {
         const handleScroll = () => setScrolled(window.scrollY > 40);
@@ -123,21 +165,16 @@ export default function LandingPage() {
     }, []);
 
     useEffect(() => {
-        const interval = setInterval(() => {
-            setCodeIndex(prev => (prev + 1) % CODE_SNIPPETS.length);
-        }, 3000);
-        return () => clearInterval(interval);
-    }, []);
-
-    useEffect(() => {
-        observerRef.current = new IntersectionObserver(
+        const observer = new IntersectionObserver(
             entries => entries.forEach(e => {
-                if (e.isIntersecting) e.target.classList.add('in-view');
+                if (!e.isIntersecting) return;
+                e.target.dataset.inView = '';
+                observer.unobserve(e.target);
             }),
             { threshold: 0.12 }
         );
-        document.querySelectorAll('.reveal').forEach(el => observerRef.current.observe(el));
-        return () => observerRef.current?.disconnect();
+        document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+        return () => observer.disconnect();
     }, []);
 
     return (
@@ -157,7 +194,7 @@ export default function LandingPage() {
                 </ul>
                 <div className="lp-nav__actions">
                     <Link to="/account" className="lp-nav__signin">Sign In</Link>
-                    <a href="#contact" className="lp-nav__cta">Let&apos;s talk</a>
+                    <a href="#join" className="lp-nav__cta">Let&apos;s talk</a>
                 </div>
             </nav>
 
@@ -170,28 +207,31 @@ export default function LandingPage() {
                 <div className="lp-hero__content">
                     <div className="lp-hero__eyebrow">
                         <span className="lp-hero__status-dot" />
-                        Developer Community Platform &mdash; All together in one Tribe
+                        <Typewriter text="Developer Community Platform — All together in one Tribe" speed={22} delay={250} />
                     </div>
 
                     <h1 className="lp-hero__headline">
                         <span className="lp-hero__line" style={{ '--i': 0 }}>Where</span>
                         <span className="lp-hero__line" style={{ '--i': 1 }}>Developers</span>
                         <span className="lp-hero__line lp-hero__line--accent" style={{ '--i': 2 }}>
-                            {displayedWord}<span className={`lp-hero__cursor${isTyping ? '' : ' lp-hero__cursor--blink'}`}>|</span>
+                            <span className="lp-sr-only">{ACCENT_WORDS.join(', ')}</span>
+                            <span aria-hidden="true">
+                                {accentWord}<span className={`lp-hero__cursor${accentDone ? ' lp-hero__cursor--blink' : ''}`}>|</span>
+                            </span>
                         </span>
                         <span className="lp-hero__line" style={{ '--i': 3 }}>Together.</span>
                     </h1>
+                </div>
 
-                    <div className="lp-hero__sub">
-                        <p>One open community. Built for engineers. Create, get help, get a job, hire a dev, and learn.</p>
-                        <div className="lp-hero__actions">
-                            <a href="#programs" className="lp-btn lp-btn--primary">Explore programs</a>
-                            <a href="#join" className="lp-btn lp-btn--ghost">Join the community <span>&#8594;</span></a>
-                        </div>
+                <div className="lp-hero__sub">
+                    <p>One open community. Built for engineers. Create, get help, get a job, hire a dev, and learn.</p>
+                    <div className="lp-hero__actions">
+                        <a href="#programs" className="lp-btn lp-btn--primary">Explore programs</a>
+                        <a href="#join" className="lp-btn lp-btn--ghost">Join the community <span>&#8594;</span></a>
                     </div>
                 </div>
 
-                <div className="lp-hero__terminal">
+                <div className="lp-hero__terminal" aria-hidden="true">
                     <div className="lp-terminal">
                         <div className="lp-terminal__header">
                             <span className="lp-terminal__dot lp-terminal__dot--r" />
@@ -202,12 +242,9 @@ export default function LandingPage() {
                         <div className="lp-terminal__body">
                             <div className="lp-terminal__line">
                                 <span className="lp-terminal__prompt">~/projects $</span>
-                                <span className="lp-terminal__command" key={codeIndex}>
-                                    {CODE_SNIPPETS[codeIndex]}
-                                </span>
-                                <span className="lp-terminal__cursor" aria-hidden="true" />
+                                {command}<span className="lp-terminal__cursor" />
                             </div>
-                            <div className="lp-terminal__output">// Executing with care...</div>
+                            {commandDone && <div className="lp-terminal__output">// Executing with care...</div>}
                         </div>
                     </div>
                 </div>
@@ -231,20 +268,18 @@ export default function LandingPage() {
             <section className="lp-services" id="programs">
                 <div className="lp-container">
                     <div className="lp-section-header reveal">
-                        <span className="lp-section-tag">The four programs</span>
-                        <h2 className="lp-section-title">
-                            Everything you need.<br /><em>Nothing you don&apos;t.</em>
-                        </h2>
+                        <Typewriter className="lp-section-tag" text="The four programs" />
+                        <Typewriter as="h2" className="lp-section-title" text="Everything you need." em="Nothing you don’t." delay={350} />
                     </div>
 
                     <div className="lp-services__grid">
                         {PILLARS.map((pillar, i) => (
-                            <div
-                                className={`lp-service-card reveal${activePillar === i ? ' lp-service-card--active' : ''}`}
-                                key={pillar.number}
+                            <a
+                                href="#join"
+                                id={pillar.id}
+                                className="lp-service-card reveal"
+                                key={pillar.id}
                                 style={{ '--i': i }}
-                                onMouseEnter={() => setActivePillar(i)}
-                                onMouseLeave={() => setActivePillar(null)}
                             >
                                 <div className="lp-service-card__number">{pillar.number}</div>
                                 <div className="lp-service-card__body">
@@ -252,7 +287,7 @@ export default function LandingPage() {
                                         <h3 className="lp-service-card__title">{pillar.label}</h3>
                                         <span className="lp-service-card__sublabel">{pillar.sublabel}</span>
                                     </div>
-                                    <p className="lp-service-card__tagline">&ldquo;{pillar.tagline}&rdquo;</p>
+                                    <Typewriter as="p" className="lp-service-card__tagline" text={`“${pillar.tagline}”`} speed={24} delay={300 + i * 150} />
                                     <p className="lp-service-card__desc">{pillar.description}</p>
                                     <div className="lp-service-card__tags">
                                         {pillar.tags.map(tag => (
@@ -261,7 +296,7 @@ export default function LandingPage() {
                                     </div>
                                 </div>
                                 <span className="lp-service-card__arrow" aria-hidden="true">&#8594;</span>
-                            </div>
+                            </a>
                         ))}
                     </div>
                 </div>
@@ -270,12 +305,12 @@ export default function LandingPage() {
             {/* ABOUT */}
             <section className="lp-about" id="about">
                 <div className="lp-container">
+                    <div className="lp-section-header reveal">
+                        <Typewriter className="lp-section-tag" text="What we stand for" />
+                        <Typewriter as="h2" className="lp-section-title" text={'Built by devs,\nfor devs who'} em="actually ship." delay={350} />
+                    </div>
                     <div className="lp-about__layout">
                         <div className="lp-about__left reveal">
-                            <span className="lp-section-tag">What we stand for</span>
-                            <h2 className="lp-section-title">
-                                Built by devs,<br />for devs who<br /><em>actually ship.</em>
-                            </h2>
                             <p className="lp-about__body">
                                 WeDevelopers is a private community platform built around one conviction: the best opportunities, collaborations, and knowledge don&apos;t come from job boards or YouTube tutorials — they come from other high-calibre engineers.
                             </p>
@@ -292,7 +327,7 @@ export default function LandingPage() {
                                         <div className="lp-team-card__avatar lp-team-card__avatar--icon">{feat.icon}</div>
                                         <div className="lp-team-card__info">
                                             <strong className="lp-team-card__name">{feat.title}</strong>
-                                            <span className="lp-team-card__specialty" style={{ marginTop: '0.35rem' }}>{feat.body}</span>
+                                            <span className="lp-team-card__specialty">{feat.body}</span>
                                         </div>
                                     </div>
                                 ))}
@@ -307,10 +342,8 @@ export default function LandingPage() {
                 <div className="lp-cta__bg-text" aria-hidden="true">JOIN</div>
                 <div className="lp-container">
                     <div className="lp-cta__inner reveal">
-                        <div className="lp-cta__badge">Applications open</div>
-                        <h2 className="lp-cta__title">
-                            Stop browsing.<br /><em>Start building.</em>
-                        </h2>
+                        <Typewriter as="div" className="lp-cta__badge" text="Applications open" />
+                        <Typewriter as="h2" className="lp-cta__title" text="Stop browsing." em="Start building." delay={350} />
                         <p className="lp-cta__sub">
                             Join for free and get access to all four programs. Everyone is welcome — bring your curiosity and drive.
                         </p>
